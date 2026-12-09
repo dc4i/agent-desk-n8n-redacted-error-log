@@ -1,7 +1,7 @@
 # Redacted error log
 
 File: `workflows/06-redacted-error-log.json`  
-Gate: Green (internal log)
+Gate: Solo (internal log)
 
 ## What it does
 
@@ -40,7 +40,23 @@ Create a simple Notion database with a title and a Notes (rich text) property, o
 
 - The Redact node reads `$('Error trigger')`, not the output of Set your IDs. Leave the trigger named **Error trigger**, or edit the Code node to match the new name.
 - The `writeNotion` and `notifyEmail` fields in Set your IDs are labels only. They do not disable those nodes. Turn a destination off by disabling the Notion or Email node itself.
-- Redaction covers common secret and PII patterns (including `sk-` keys with hyphens, such as `sk-proj-…`, Bearer tokens, Slack `xox`, Notion `ntn_`, `secret_`, and `api_key` / password style assignments). It is a safety net, not a guarantee. Review the log before you treat it as clean. Short fragments such as `sk-test...` may not match. Stack traces and raw execution data are omitted on purpose, not stored after redaction.
+- Redaction covers common secret and PII patterns (including `sk-` keys with hyphens, such as `sk-proj-…`, Bearer tokens, Slack `xox`, Notion `ntn_`, `secret_`, and `api_key` / password style assignments). It is a safety net, not a guarantee. Review the log before you treat it as clean. Very short fragments may still not match. Stack traces and raw execution data are omitted on purpose, not stored after redaction.
+
+## 9 December 2026 fix
+
+- The log title is now redacted too. Before this fix it was built from the raw error message, so a token inside the error could reach the Notion title.
+- Check it without n8n: `node scripts/test-redaction.js`. It feeds a fake Bearer token, `sk-` key and `xoxb-` token through the Code node and checks every field the Notion and email nodes send.
+
+## 9 December 2026: more secret formats
+
+- More secret formats are redacted: GitHub `gh*_` and `github_pat_` tokens, AWS `AKIA`/`ASIA` key ids and `aws_secret_access_key`, bare JWTs, Google `AIza` keys, Stripe `sk_live_`/`rk_live_`, Slack `xapp-`, `Authorization: Basic`, `user:password@` in URLs, JSON `"api_key"`/`"password"` style keys, `token=` parameters, and short `sk-` keys.
+- `node scripts/test-redaction.js` checks all of these with fake values, and also checks that ordinary error text is not redacted.
+
+## 9 December 2026: speed and more formats
+
+- The `user:password@` URL rule was slow on very long errors. It is fixed, and the text is cut to 16,000 characters (marked in the log) before redaction runs.
+- More formats: plain and unterminated private keys, Azure `AccountKey=` / `SharedAccessKey=` / `sig=`, `Cookie:` lines, URL-encoded `Authorization%3A`, generic `"key"` and `"value"` JSON, `whsec_`, `npm_`, `glpat-`, `hf_`, SendGrid, Slack and Discord webhook URLs, Telegram bot URLs.
+- Tests: `node scripts/test-redaction.js`, `node scripts/test-redaction-formats.js` and `node scripts/test-redos.js`. Words that merely look like a key name are redacted on purpose; the formats test lists them as known behaviour.
 
 ## Test plan (sample data)
 
@@ -49,6 +65,6 @@ Create a simple Notion database with a title and a Notes (rich text) property, o
 3. Confirm the log or email contains the test message and does not contain credentials.
 4. Do not test by pasting a real live token into a node.
 
-## Red steps
+## Human-only steps
 
 None. Do not change the Code node to log `$json` from credential-bearing nodes or full HTTP responses.
