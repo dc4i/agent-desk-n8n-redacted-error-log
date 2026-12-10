@@ -29,6 +29,12 @@ const INPUTS = {
   'eyJ repeated': rep('eyJ'), 'sk- repeated': rep('sk-'), 'AKIA repeated': rep('AKIA'), 'hooks': rep('https://hooks.slack.com/services/'),
   'telegram': rep('api.telegram.org/bot1:'), 'discord': rep('https://discord.com/api/webhooks/1/'),
   'value": repeated': rep('{"value":'), 'newlines': rep('\n'),
+  // 1.0.5: long backslash runs, braces, quotes, PGP and ODBC lookalikes
+  'backslash run + quote': '\\'.repeat(N - 1) + '"', 'backslash-quote pairs': rep('\\"'), 'escaped "key": repeated': rep('\\\\"key\\\\": \\\\"'),
+  'backslash run + key': '\\'.repeat(N / 2) + '"key": "' + 'a'.repeat(N / 2 - 10),
+  'Pwd={ repeated': rep('Pwd={'), 'Password= repeated': rep('Password='), "'value': ' repeated": rep("'value': '"), "'key': repeated": rep("'key':"),
+  'PGP begin repeated': rep('-----BEGIN PGP ' + 'PRIVATE KEY BLOCK-----'), 'PGP begin + body': '-----BEGIN PGP ' + 'PRIVATE KEY BLOCK-----' + 'A'.repeat(N),
+  'single quotes': rep("'"),
 };
 let failed = 0, worst = 0, worstName = '';
 for (const [i, [re]] of pats.entries()) {

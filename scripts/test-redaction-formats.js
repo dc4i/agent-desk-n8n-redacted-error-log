@@ -15,7 +15,8 @@ const by = Object.fromEntries(wf.nodes.map((n) => [n.name, n]));
 const code = by['Redact the error'].parameters.jsCode;
 const cfg = {};
 for (const a of by['Set your IDs'].parameters.assignments.assignments) cfg[a.name] = a.value;
-const redact = new Function(code.slice(code.indexOf('function redact'), code.indexOf('const exec')) + ';return redact;')();
+const src0 = code.slice(code.indexOf('function redact'), code.indexOf('const exec'));
+const redact = new Function(src0 + ';return redact;')();
 const runNode = (t) => new Function('$', '$input', code)(
   (n) => ({ first: () => ({ json: { 'Error trigger': t, 'Set your IDs': cfg }[n] }) }), { first: () => ({ json: cfg }) })[0].json;
 
@@ -68,6 +69,21 @@ const CASES = [
   ['Notion secret_', j('sec', 'ret_', F, 'notionOLD0123456789'), [j(F, 'notionOLD0123456789')]],
   ['OPENAI_API_KEY=', j('OPENAI_API', '_KEY=s', 'k-', F, 'envKEY0123456789abcdef'), [j(F, 'envKEY0123456789')]],
   ['DB_PASSWORD=', j('DB_PASS', 'WORD=', F, 'envPW123'), [j(F, 'envPW123')]],
+  // 1.0.5
+  ['GitHub ghp_ glued to text', j('padBBB', 'gh', 'p_', F, 'glued0123456789abcdef'), [j(F, 'glued0123456789abcdef')]],
+  ['GitHub github_pat_ glued to text', j('xx', 'github', '_pat_', '11', F, 'glued_0123456789abc'), [j(F, 'glued_0123456789abc')]],
+  ['PEM lowercase type word', j('-----BEGIN ec ', 'PRIVATE KEY-----\n', F, 'ecLOWbody\n-----END ec ', 'PRIVATE KEY-----'), [j(F, 'ecLOWbody')]],
+  ['PGP private key block', j('-----BEGIN PGP ', 'PRIVATE KEY BLOCK-----\nlQOY', F, 'pgpBODYline1\n', F, 'pgpline2\n-----END PGP ', 'PRIVATE KEY BLOCK-----'), [j('lQOY', F, 'pgpBODYline1'), j(F, 'pgpline2')]],
+  ['PGP private key block, unterminated', j('-----BEGIN PGP ', 'PRIVATE KEY BLOCK-----\nlQOY', F, 'pgpCUTbody'), [j('lQOY', F, 'pgpCUTbody')]],
+  ['ODBC Pwd=', j('Server=db;Uid=app;P', 'wd=', F, 'odbcPW123;Encrypt=yes'), [j(F, 'odbcPW123')]],
+  ['ODBC PWD= braced', j('Driver={X};PW', 'D={', F, 'br;aced}pw;Database=a'), [j(F, 'br'), j('aced}pw')]],
+  ['Password = with spaces', j('DATABASE=x;Pass', 'word = ', F, 'spacePW9 ;'), [j(F, 'spacePW9')]],
+  ['Python dict {\'value\'}', j("{'va", "lue': '", F, "pyVAL123', 'name': 'ok'}"), [j(F, 'pyVAL123')]],
+  ['Python dict {\'password\'} double-quoted value', j("{'pass", "word': \"it's ", F, "pyPW456\"}"), [j(F, 'pyPW456')]],
+  ['Python dict {\'api_key\'} escaped quote', j("{'api", "_key': '", F, "k\\'q789'}"), [j(F, 'k')]],
+  ['Python dict {\'key\'}', j("{'k", "ey': '", F, "pyKEY0123456'}"), [j(F, 'pyKEY0123456')]],
+  ['JSON escaped with 12 backslashes (apiKey)', j('{', BS.repeat(12), '"api', 'Key', BS.repeat(12), '":', BS.repeat(12), '"', F, 'bs12KEY', BS.repeat(12), '"}'), [j(F, 'bs12KEY')]],
+  ['JSON escaped with 20 backslashes ("value")', j('{', BS.repeat(20), '"va', 'lue', BS.repeat(20), '": ', BS.repeat(20), '"', F, 'bs20VAL', BS.repeat(20), '"}'), [j(F, 'bs20VAL')]],
 ];
 // Ordinary messages that must come through unchanged.
 const SAME = [
@@ -90,6 +106,11 @@ const SAME = [
   'Disk monkey: the value 42 is out of range',
   'Unexpected end of JSON input at position 12',
   'Telegram API returned 429 for chat 12345',
+  'Copied highp_float shader and github_pages config',
+  'Server=db.example.com;Uid=app;Encrypt=yes;Database=orders',
+  'Password reset requested for order 77',
+  "{'name': 'ok', 'count': 3, 'min_value': 5}",
+  'PGP signature check failed for package foo',
 ];
 // KNOWN behaviour, not failures: ordinary words that look like a key, redacted on purpose (fail closed).
 const KNOWN_OVER = [
@@ -131,6 +152,20 @@ for (const t of SAME) {
 }
 for (const t of KNOWN_OVER) console.log(`KNOWN over-redaction (accepted): ${JSON.stringify(t)} -> ${JSON.stringify(redact(t))}`);
 for (const [n, t] of KNOWN_LIMIT) console.log(`KNOWN limit (not detectable): ${n}: ${redact(t) === t ? 'passes through unchanged' : 'redacted'}`);
+// Hard cut (no whitespace near the 16,000-character cap): a trailing fragment that looks like a token is dropped.
+{
+  const big = new Function(src0.replace(/4000/g, '1000000') + ';return redact;')(); // same function, final 4000 cap lifted so the cut is visible
+  const MARK = '\n… [input truncated';
+  const hard = big('a'.repeat(15790) + j('gh', 'p_', F, '0a1B'.repeat(8)) + 'b'.repeat(600));
+  const hardBody = hard.slice(0, hard.indexOf(MARK));
+  if (hard.indexOf(MARK) < 0) fail('hard cut: no truncation marker');
+  else if (/ghp_|FAKE|0a1B/.test(hardBody) || hardBody.length > 15800 - 8) fail(`hard cut: token fragment left at the cut (${hardBody.length} chars kept)`);
+  else console.log(`PASS  hard cut drops the trailing token-like fragment (${hardBody.length} chars kept)`);
+  const soft = big(`start ${'word '.repeat(4000)}${j('gh', 'p_', F, '0a1B'.repeat(8))}`);
+  const softBody = soft.slice(0, soft.indexOf(MARK));
+  if (soft.indexOf(MARK) < 0 || !/word $/.test(softBody) || softBody.length < 15800) fail('cut at whitespace: unexpected result');
+  else console.log(`PASS  cut at whitespace keeps whole words (${softBody.length} chars kept)`);
+}
 // Input cap: huge errors are cut before redaction, and the cut is marked.
 const huge = redact(`start ${'x'.repeat(200000)} ${j('gh', 'p_', F, '0a1B'.repeat(8))}`);
 if (!huge.includes('[truncated]') && !huge.includes('truncated')) fail('huge input: no truncation marker');

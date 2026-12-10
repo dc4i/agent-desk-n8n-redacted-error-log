@@ -40,7 +40,7 @@ Create a simple Notion database with a title and a Notes (rich text) property, o
 
 - The Redact node reads `$('Error trigger')`, not the output of Set your IDs. Leave the trigger named **Error trigger**, or edit the Code node to match the new name.
 - The `writeNotion` and `notifyEmail` fields in Set your IDs are labels only. They do not disable those nodes. Turn a destination off by disabling the Notion or Email node itself.
-- Redaction covers common secret and PII patterns (including `sk-` keys with hyphens, such as `sk-proj-…`, Bearer tokens, Slack `xox`, Notion `ntn_`, `secret_`, and `api_key` / password style assignments). It is a safety net, not a guarantee. Review the log before you treat it as clean. Very short fragments may still not match. Stack traces and raw execution data are omitted on purpose, not stored after redaction.
+- Redaction masks common secret formats (including `sk-` keys with hyphens, such as `sk-proj-…`, Bearer tokens, Slack `xox`, Notion `ntn_`, `secret_`, private keys, connection strings, and `api_key` / password style assignments). It does not mask personal data such as email addresses, phone numbers or names that appear in an error message. It is a safety net, not a guarantee. Review the log before you treat it as clean. Very short fragments may still not match. Stack traces and raw execution data are omitted on purpose, not stored after redaction.
 
 ## 9 December 2026 fix
 
@@ -57,6 +57,12 @@ Create a simple Notion database with a title and a Notes (rich text) property, o
 - The `user:password@` URL rule was slow on very long errors. It is fixed, and the text is cut to 16,000 characters (marked in the log) before redaction runs.
 - More formats: plain and unterminated private keys, Azure `AccountKey=` / `SharedAccessKey=` / `sig=`, `Cookie:` lines, URL-encoded `Authorization%3A`, generic `"key"` and `"value"` JSON, `whsec_`, `npm_`, `glpat-`, `hf_`, SendGrid, Slack and Discord webhook URLs, Telegram bot URLs.
 - Tests: `node scripts/test-redaction.js`, `node scripts/test-redaction-formats.js` and `node scripts/test-redos.js`. Words that merely look like a key name are redacted on purpose; the formats test lists them as known behaviour.
+
+## 10 December 2026: more formats
+
+- More formats are masked: PGP private key blocks, `Pwd=` / `Password=` in connection strings, Python-style dicts with single quotes (`{'password': '…'}`, `{'value': '…'}`), and JSON-escaped values with long backslash runs.
+- At the 16,000-character cap, a trailing fragment that looks like part of a token is dropped when the cut falls inside a long run of text.
+- The redaction never covered personal data. Email addresses, phone numbers and names in an error message stay as they are, so read the log before you share it.
 
 ## Test plan (sample data)
 
